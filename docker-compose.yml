@@ -1,0 +1,62 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env.local
+    environment:
+      NODE_ENV: production
+      MONGODB_URI: mongodb://mongo:27017/interview_room
+      SIGNALING_PORT: 3001
+    volumes:
+      - interview_data:/app/data
+    networks: [default, database]
+    depends_on:
+      mongo:
+        condition: service_healthy
+    expose:
+      - "3000"
+      - "3001"
+
+  mongo:
+    image: mongo:8.0
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ ping: 1 }).ok ? 0 : 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - database
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  coturn:
+    image: coturn/coturn:4.6-alpine
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  mongo_data:
+  interview_data:
+  caddy_data:
+  caddy_config:

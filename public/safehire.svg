@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
+  <title>SafeHire</title>
+  <rect x="1" y="1" width="38" height="38" rx="11" fill="#173E89"/>
+  <g stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M20 15.5 16.5 19a6 6 0 0 0 8.5 8.5l5-5" stroke="#FFB578"/>
+    <path d="m20 24.5 3.5-3.5a6 6 0 0 0-8.5-8.5l-5 5" stroke="#FFF"/>
+  </g>
+</svg>
