@@ -21,6 +21,12 @@ export async function POST(
       { status: 401 },
     );
   }
+  if (auth.role !== "interviewer") {
+    return NextResponse.json(
+      { error: "Only the interviewer can end the session." },
+      { status: 403 },
+    );
+  }
 
   const room = await getRoomById(roomId);
   if (!room) {

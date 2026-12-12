@@ -22,6 +22,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
       room_id: "$id", created_at: 1, finished_at: { $ifNull: ["$ended_at", "$expires_at"] },
       role: { $cond: [{ $eq: ["$interviewer_id", account.id] }, "Interviewer", "Interviewee"] },
       status: { $cond: [{ $and: [{ $eq: ["$status", "active"] }, { $lte: ["$expires_at", Date.now()] }] }, "expired", "$status"] },
+      pinned_report: 1,
       host: { $ifNull: [{ $first: "$host.username" }, { $first: "$host.email" }] },
       guest: { $ifNull: [{ $first: "$guest.username" }, { $first: "$guest.email" }] },
     } },
@@ -29,7 +30,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ a
   const history = rows.map(row => ({
     id: String(row.room_id), date: new Date(Number(row.created_at)).toISOString(),
     host: String(row.host), guest: row.guest ? String(row.guest) : "Awaiting interviewee",
-    reportAvailable: account.role === "interviewer" && row.role === "Interviewer" && row.status !== "active" && Number(row.finished_at) + getReportRetentionMs() > Date.now(),
+    reportAvailable: account.role === "interviewer" && row.role === "Interviewer" && row.status !== "active" && (Boolean(row.pinned_report) || Number(row.finished_at) + getReportRetentionMs() > Date.now()),
     status: String(row.status), role: String(row.role),
   }));
   return <RoomEntry mode={account.role === "interviewer" ? "create" : "join"} name={account.name || account.email || "Participant"} history={history} />;
