@@ -1,6 +1,6 @@
 "use client";
 
-import { Play } from "lucide-react";
+import { Play, RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDarkMode } from "@/components/ThemeSwitch";
 import { registerEditorThemes } from "@/lib/editor-theme";
@@ -47,6 +47,7 @@ interface CollaborativeEditorProps {
   onRegisterClipboardTarget?: (getTarget: (() => RoomClipboardTarget | null) | null) => void;
   onLanguageChange: (languageId: string) => void;
   onRunCode: () => void;
+  onResetCode?: () => void;
 }
 
 function escapeCssContent(value: string): string {
@@ -63,6 +64,7 @@ export default function CollaborativeEditor({
   onRegisterClipboardTarget,
   onLanguageChange,
   onRunCode,
+  onResetCode,
 }: CollaborativeEditorProps) {
   const dark = useDarkMode();
   const editorRef = useRef<MonacoNS.editor.IStandaloneCodeEditor | null>(null);
@@ -72,6 +74,7 @@ export default function CollaborativeEditor({
   const onRegisterClipboardTargetRef = useRef(onRegisterClipboardTarget);
   const [editorReady, setEditorReady] = useState(false);
   const [remoteCursors, setRemoteCursors] = useState<RemoteCursorInfo[]>([]);
+  const [confirmingReset, setConfirmingReset] = useState(false);
 
   onRunRef.current = onRunCode;
   onRegisterClipboardTargetRef.current = onRegisterClipboardTarget;
@@ -310,6 +313,39 @@ export default function CollaborativeEditor({
         </div>
 
         <div className="editor-toolbar-right">
+          {onResetCode && (
+            confirmingReset ? (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  className="rounded-md border border-alert-edge bg-alert-surface px-2.5 py-1 text-xs font-semibold text-alert"
+                  onClick={() => {
+                    setConfirmingReset(false);
+                    onResetCode();
+                  }}
+                >
+                  Confirm Reset
+                </button>
+                <button
+                  type="button"
+                  className="rounded-md border border-edge bg-panel px-2 py-1 text-xs text-secondary hover:text-copy"
+                  onClick={() => setConfirmingReset(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 rounded-md border border-edge bg-panel px-2.5 py-1.5 text-xs font-medium text-secondary transition hover:text-copy disabled:opacity-45"
+                disabled={!doc || isRunning}
+                onClick={() => setConfirmingReset(true)}
+                title="Reset editor to starter template"
+              >
+                <RotateCcw size={12} aria-hidden="true" /> Reset
+              </button>
+            )
+          )}
           <button
             type="button"
             className="run-button"

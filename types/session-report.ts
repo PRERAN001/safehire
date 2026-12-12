@@ -1,3 +1,4 @@
+import type { InterviewEvaluation } from "@/types/evaluation";
 import type { IntegrityEventType, ParticipantRole } from "@/types/integrity";
 
 export interface ReportFollowUp {
@@ -15,6 +16,8 @@ export interface SessionReport {
   endedAt: number;
   durationMs: number;
   availableUntil: number;
+  pinned: boolean;
+  evaluation: InterviewEvaluation | null;
   participants: Array<{ id: string | null; name: string; role: ParticipantRole | null }>;
   language: string;
   codeSnapshot: string;
@@ -42,5 +45,16 @@ export interface SessionReport {
       followUp?: ReportFollowUp | null;
     }>;
   };
-  execution: { runCount: number; statuses: Array<{ status: string; count: number }> };
+  execution: {
+    runCount: number;
+    statuses: Array<{ status: string; count: number }>;
+    runs?: Array<{
+      ranBy: string;
+      language: string;
+      statusDescription: string;
+      timeSec: string | null;
+      memoryKb: number | null;
+      createdAt: number;
+    }>;
+  };
 }

@@ -1,3 +1,6 @@
+import type { InterviewEvaluation } from "@/types/evaluation";
+import type { ExecutionResult } from "@/types/execution";
+import type { CodingQuestion } from "@/types/question";
 import type {
   IntegrityEventMetadata,
   IntegrityEventRecord,
@@ -17,6 +20,9 @@ export interface RoomRow {
   language: string;
   code_snapshot: string;
   yjs_state: string | null;
+  last_execution?: ExecutionResult | null;
+  pinned_report?: boolean;
+  evaluation?: InterviewEvaluation | null;
 }
 
 export function getDb(): Promise<import("mongodb").Db>;
@@ -34,8 +40,16 @@ export function saveRoomYjsState(
     yjsStateBase64?: string | null;
     codeSnapshot?: string | null;
     language?: string | null;
+    lastExecution?: ExecutionResult | null;
   },
 ): Promise<void>;
+export function saveRoomLastExecution(roomId: string, lastExecution: ExecutionResult | null): Promise<void>;
+export function getRoomEvaluation(roomId: string): Promise<InterviewEvaluation | null>;
+export function saveRoomEvaluation(roomId: string, evaluation: InterviewEvaluation): Promise<InterviewEvaluation>;
+export function setRoomReportPinned(roomId: string, pinned: boolean, retentionExpiryMs: number): Promise<boolean>;
+export function listCustomQuestions(interviewerId: string): Promise<CodingQuestion[]>;
+export function createCustomQuestion(interviewerId: string, question: CodingQuestion): Promise<CodingQuestion>;
+export function deleteCustomQuestion(id: string, interviewerId: string): Promise<boolean>;
 export function endRoom(
   roomId: string,
   params?: {

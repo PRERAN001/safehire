@@ -3,7 +3,7 @@ const syncProtocol = require("y-protocols/sync");
 const awarenessProtocol = require("y-protocols/awareness");
 const encoding = require("lib0/encoding");
 const decoding = require("lib0/decoding");
-const { hasReportActivityWindow, saveReportActivity, saveRoomYjsState } = require("./db");
+const { hasReportActivityWindow, saveReportActivity, saveRoomYjsState, saveRoomLastExecution } = require("./db");
 
 const rooms = new Map();
 const pendingWrites = new Map();
@@ -75,7 +75,7 @@ function getOrCreateRoom(roomId, io, dbRow) {
     doc,
     awareness,
     socketClientIds,
-    lastExecution: null,
+    lastExecution: dbRow?.last_execution ?? null,
     persistTimer: null,
   };
 
@@ -273,6 +273,9 @@ function setRoomLastExecution(roomId, result) {
   if (room) {
     room.lastExecution = result;
   }
+  saveRoomLastExecution(roomId, result).catch(error =>
+    console.error("Could not persist last execution:", error),
+  );
 }
 
 async function persistAllActiveRooms() {

@@ -22,6 +22,7 @@
     "dev": "concurrently -k \"next dev\" \"node server/signaling-server.js\"",
     "build": "next build",
     "start": "concurrently -k \"next start\" \"node server/signaling-server.js\"",
+    "test": "node --test --test-force-exit tests/*.test.mjs",
     "migrate:sqlite": "node scripts/migrate-sqlite.js",
     "postinstall": "node scripts/copy-monaco.js"
   },

@@ -4,6 +4,7 @@ import { useDarkMode } from "@/components/ThemeSwitch";
 import { registerEditorThemes } from "@/lib/editor-theme";
 import Editor, { loader } from "@monaco-editor/react";
 import ThemeSwitch from "@/components/ThemeSwitch";
+import ScorecardPanel from "@/components/room/ScorecardPanel";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -125,6 +126,7 @@ export default function SessionReportPage() {
 function SessionReportView({ roomId }: { roomId: string }) {
   const dark = useDarkMode();
   const [state, setState] = useState<ReportState>(null);
+  const [pinBusy, setPinBusy] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -153,16 +155,43 @@ function SessionReportView({ roomId }: { roomId: string }) {
   const report = state && "report" in state ? state.report : null;
   const language = SUPPORTED_LANGUAGES.find((entry) => entry.id === report?.language);
 
+  async function togglePin() {
+    if (!report || pinBusy) return;
+    setPinBusy(true);
+    try {
+      const res = await fetch("/api/rooms/" + encodeURIComponent(roomId) + "/report", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pinned: !report.pinned }),
+      });
+      const body = (await res.json()) as { ok?: boolean; pinned?: boolean };
+      if (res.ok && body.ok && typeof body.pinned === "boolean") {
+        setState({ report: { ...report, pinned: body.pinned } });
+      }
+    } catch {} finally {
+      setPinBusy(false);
+    }
+  }
+
   return (
     <main className={styles.report}>
       <div className="report-navigation"><Link className={styles.back} href={"/room/" + encodeURIComponent(roomId)}>← Back to room</Link><ThemeSwitch /></div>
       <header className={styles.header}>
         <div>
           <h1>Session report</h1>
-          {report && <p className={styles.muted}>Available until {formatTime(report.availableUntil)}</p>}
+          {report && (
+            <p className={styles.muted}>
+              {report.pinned
+                ? "Pinned — retained beyond automatic cleanup"
+                : `Available until ${formatTime(report.availableUntil)}`}
+            </p>
+          )}
         </div>
         {report && (
           <div className={styles.actions}>
+            <button type="button" disabled={pinBusy} onClick={() => void togglePin()}>
+              {report.pinned ? "Unpin report" : "Pin / Save report"}
+            </button>
             <button type="button" onClick={() => downloadReport(report)}>Export JSON</button>
             <button type="button" onClick={() => window.print()}>Print / save PDF</button>
           </div>
@@ -218,6 +247,35 @@ function SessionReportView({ roomId }: { roomId: string }) {
               <div><dt>Total runs</dt><dd>{report.execution.runCount}</dd></div>
               {report.execution.statuses.map(({ status, count }) => <div key={status}><dt>{status}</dt><dd>{count}</dd></div>)}
             </dl>
+            {report.execution.runs && report.execution.runs.length > 0 && (
+              <div className={styles.tableWrap} style={{ marginTop: 14 }}>
+                <table>
+                  <thead>
+                    <tr><th scope="col">Time</th><th scope="col">Runner</th><th scope="col">Language</th><th scope="col">Status</th><th scope="col">Metrics</th></tr>
+                  </thead>
+                  <tbody>
+                    {report.execution.runs.map((run, idx) => (
+                      <tr key={`${run.createdAt}-${idx}`}>
+                        <td>{formatTime(run.createdAt)}</td>
+                        <td>{run.ranBy}</td>
+                        <td>{run.language}</td>
+                        <td>{run.statusDescription}</td>
+                        <td>{[run.timeSec && `${run.timeSec}s`, run.memoryKb && `${run.memoryKb} KB`].filter(Boolean).join(" · ") || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section className={styles.panel} aria-labelledby="interviewer-scorecard">
+            <h2 id="interviewer-scorecard">Interviewer scorecard</h2>
+            <ScorecardPanel
+              roomId={report.roomId}
+              initialEvaluation={report.evaluation}
+              onSaved={(evaluation) => setState({ report: { ...report, evaluation } })}
+            />
           </section>
 
           <section className={styles.panel} aria-labelledby="integrity-timeline">

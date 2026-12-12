@@ -30,6 +30,7 @@ type Interview = { reportAvailable: boolean; id: string; date: string; host: str
 export default function RoomEntry({ mode, name, history }: { mode: "create" | "join"; name: string; history: Interview[] }) {
   const router = useRouter();
   const [createPassword, setCreatePassword] = useState("");
+  const [ttlMinutes, setTtlMinutes] = useState(120);
   const [roomCode, setRoomCode] = useState("");
   const [joinPassword, setJoinPassword] = useState("");
   const [showPasswords, setShowPasswords] = useState(false);
@@ -59,6 +60,7 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           password: createPassword,
+          ttlMinutes,
         }),
       });
       const data = (await response.json()) as RoomAuthResponse;
@@ -254,6 +256,24 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
                   </div>
                 </div>
 
+                <div className="space-y-1.5">
+                  <label htmlFor="create-ttl" className={labelClass}>
+                    Session duration
+                  </label>
+                  <select
+                    id="create-ttl"
+                    value={ttlMinutes}
+                    onChange={(event) => setTtlMinutes(Number(event.target.value))}
+                    className={inputClass}
+                  >
+                    <option value={30}>30 minutes</option>
+                    <option value={60}>1 hour</option>
+                    <option value={120}>2 hours (default)</option>
+                    <option value={180}>3 hours</option>
+                    <option value={240}>4 hours</option>
+                  </select>
+                </div>
+
                 <button
                   type="submit"
                   disabled={busyAction !== null}
@@ -310,6 +330,24 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
                       className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-secondary"
                     />
                   </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="create-ttl" className={labelClass}>
+                    Session duration
+                  </label>
+                  <select
+                    id="create-ttl"
+                    value={ttlMinutes}
+                    onChange={(event) => setTtlMinutes(Number(event.target.value))}
+                    className={inputClass}
+                  >
+                    <option value={30}>30 minutes</option>
+                    <option value={60}>1 hour</option>
+                    <option value={120}>2 hours (default)</option>
+                    <option value={180}>3 hours</option>
+                    <option value={240}>4 hours</option>
+                  </select>
                 </div>
 
                 <button

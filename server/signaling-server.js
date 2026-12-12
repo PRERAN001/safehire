@@ -1,6 +1,6 @@
 const { createServer } = require("node:http");
 const { Server } = require("socket.io");
-const { loadEnv, getAllowedOrigins } = require("./env");
+const { loadEnv, getAllowedOrigins, validateStartupEnv } = require("./env");
 const { verifyRoomToken, checkRateLimit } = require("./auth");
 const {
   getRoomById,
@@ -26,6 +26,7 @@ const {
 } = require("./yjs-rooms");
 
 loadEnv();
+validateStartupEnv();
 
 
 const MAX_PARTICIPANTS = 2;
@@ -56,7 +57,12 @@ async function authorize(socket, next) {
   }
 
   const room = await getRoomById(auth.roomId);
-  if (!room || room.status !== "active" || room.expires_at <= Date.now()) {
+  if (!room) {
+    console.warn(`Socket auth rejected: room ${auth.roomId} not found in MongoDB.`);
+    next(new Error("This interview room does not exist or has been purged."));
+    return;
+  }
+  if (room.status !== "active" || room.expires_at <= Date.now()) {
     next(new Error("This interview room has ended or expired."));
     return;
   }
@@ -198,7 +204,7 @@ io.on("connection", (socket) => {
 
   onAsync("room:end", async () => {
     const roomId = socket.data.roomId;
-    if (!roomId) return;
+    if (!roomId || auth.role !== "interviewer") return;
 
     const snapshot = destroyRoom(roomId);
     const ended = await endRoom(roomId, snapshot || undefined);
@@ -352,9 +358,14 @@ async function shutdown() {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
-clearAllActiveParticipants().then(() => httpServer.listen(port, () => {
-  console.log(`Signaling & Yjs server listening on port ${port}`);
-})).catch(error => {
+clearAllActiveParticipants().then(async () => {
+  const { getDb } = require("./db");
+  const db = await getDb();
+  const hosts = db.client?.options?.hosts?.map((h) => `${h.host}:${h.port}`).join(",") || "mongodb";
+  httpServer.listen(port, () => {
+    console.log(`Signaling & Yjs server listening on port ${port} (DB: ${hosts}/${db.databaseName})`);
+  });
+}).catch(error => {
   console.error("Could not initialize MongoDB:", error.message);
   process.exit(1);
 });
