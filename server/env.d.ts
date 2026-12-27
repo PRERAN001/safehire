@@ -4,3 +4,4 @@ export function getJwtSecret(): string;
 export function getRoomTtlMs(): number;
 export function getReportRetentionMs(): number;
 export function getAllowedOrigins(): string[];
+export function validateStartupEnv(options?: { requireNextAuth?: boolean }): void;

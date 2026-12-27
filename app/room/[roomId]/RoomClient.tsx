@@ -1,8 +1,18 @@
 "use client";
 
+<<<<<<< HEAD
 import Brand from "@/components/Brand";
 import { Check, Circle } from "lucide-react";
+=======
+import { Mic, MicOff, Video, VideoOff } from "lucide-react";
+>>>>>>> 05799b29c57ea35c37189ffcb00276bc12878157
 import ThemeSwitch from "@/components/ThemeSwitch";
+import PreSessionGate from "@/components/room/PreSessionGate";
+import NotesPanel from "@/components/room/NotesPanel";
+import QuestionPickerModal from "@/components/room/QuestionPickerModal";
+import ScorecardPanel from "@/components/room/ScorecardPanel";
+import IntegritySidebar from "@/components/room/IntegritySidebar";
+import { VideoTile } from "@/components/room/VideoTile";
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -33,7 +43,8 @@ import { useEventLogger, type RoomClipboardTarget } from "@/lib/event-logger";
 import { getSessionReportToken, prepareSessionReport } from "@/lib/session-report";
 import { useInterviewRecording } from "@/lib/use-interview-recording";
 import { YjsSocketProvider } from "@/lib/yjs-socket-provider";
-import type { ExecutionResult } from "@/types/execution";
+import type { ExecutionResult, TestCaseInput } from "@/types/execution";
+import type { CodingQuestion, QuestionTestCase } from "@/types/question";
 import type {
   IntegrityEventRecord,
   ParticipantRole,
@@ -108,44 +119,6 @@ function applyTextDiff(ytext: Y.Text, nextValue: string) {
   if (insertText.length > 0) ytext.insert(start, insertText);
 }
 
-function formatEventLabel(event: IntegrityEventRecord): string {
-  switch (event.eventType) {
-    case "alt_tab": {
-      const reason = event.metadata?.reason;
-      return reason ? `Alt+Tab / Focus loss (${reason})` : "Alt+Tab / Focus loss";
-    }
-    case "focus_state":
-      if (event.metadata.state === "away") return "Room lost focus";
-      if (event.metadata.state === "stopped") return "Focus tracking stopped";
-      return "Room in focus";
-    case "fullscreen_exit":
-      return "Exited fullscreen";
-    case "fullscreen_enter":
-      return "Entered fullscreen";
-    case "fullscreen_exit_duration": {
-      const ms = typeof event.metadata?.durationMs === "number" ? event.metadata.durationMs : 0;
-      const secs = Math.max(0, Math.round(ms / 1000));
-      return `Time outside fullscreen (+${secs}s)`;
-    }
-    case "copy_paste": {
-      const action = event.metadata?.action || "clipboard";
-      const source = event.metadata?.source;
-      const len =
-        typeof event.metadata?.textLength === "number"
-          ? event.metadata.textLength
-          : typeof event.metadata?.text === "string"
-            ? event.metadata.text.length
-            : null;
-      const lenSuffix = len !== null ? ` · ${len} chars` : "";
-      return source
-        ? `${String(action).toUpperCase()} (${source}${lenSuffix})`
-        : `${String(action).toUpperCase()} event${lenSuffix}`;
-    }
-    default:
-      return event.eventType;
-  }
-}
-
 function formatRemainingTime(expiresAt: number | null): string | null {
   if (!expiresAt) return null;
   const diffMs = Math.max(0, expiresAt - Date.now());
@@ -189,8 +162,13 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
   const [peakVolume, setPeakVolume] = useState(0);
   const [micCheckPassed, setMicCheckPassed] = useState(false);
   const [sessionIdCopied, setSessionIdCopied] = useState(false);
+  const [inviteCopied, setInviteCopied] = useState(false);
   const [finalSummary, setFinalSummary] = useState<RoomIntegritySummary | null>(null);
   const [showEventTimeline, setShowEventTimeline] = useState(false);
+  const [sidebarTab, setSidebarTab] = useState<"integrity" | "scorecard">("integrity");
+  const [questionPickerOpen, setQuestionPickerOpen] = useState(false);
+  const [micMuted, setMicMuted] = useState(false);
+  const [camOff, setCamOff] = useState(false);
   const isRequestingKeyboardLockRef = useRef(false);
   const isLoggerSuspendedRef = useRef(false);
 
@@ -200,9 +178,15 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
   } | null>(null);
   const [language, setLanguage] = useState(DEFAULT_LANGUAGE_ID);
   const [stdin, setStdin] = useState("");
+  const [notes, setNotes] = useState("");
+  const [questionTitle, setQuestionTitle] = useState<string | null>(null);
+  const [testCases, setTestCases] = useState<QuestionTestCase[]>([]);
+  const interviewerTestCasesRef = useRef<QuestionTestCase[] | null>(null);
   const [executionResult, setExecutionResult] = useState<ExecutionResult | null>(null);
+  const [executionHistory, setExecutionHistory] = useState<ExecutionResult[]>([]);
   const [isRunning, setIsRunning] = useState(false);
   const [runningBy, setRunningBy] = useState<string | null>(null);
+  const isLocalRunningRef = useRef(false);
 
   const socketRef = useRef<RoomSocket | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
@@ -535,6 +519,11 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
             ]);
             if (response.lastExecution) {
               setExecutionResult(response.lastExecution);
+              setExecutionHistory((prev) =>
+                prev.some((e) => e.ranAt === response.lastExecution?.ranAt)
+                  ? prev
+                  : [response.lastExecution!, ...prev].slice(0, 15),
+              );
             }
             setStatus("Connected");
             setError("");
@@ -546,19 +535,35 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
             const roomState = doc.getMap<string | boolean>("roomState");
             const codeText = doc.getText("code");
             const stdinText = doc.getText("stdin");
+            const notesText = doc.getText("notes");
 
-            const syncLanguageFromDoc = () => {
+            const syncRoomStateFromDoc = () => {
               const lang = roomState.get("language");
               if (typeof lang === "string") {
                 setLanguage(lang);
+              }
+              const qTitle = roomState.get("questionTitle");
+              setQuestionTitle(typeof qTitle === "string" && qTitle ? qTitle : null);
+              const rawCases = roomState.get("testCasesJson");
+              if (typeof rawCases === "string" && rawCases) {
+                try {
+                  const parsed = JSON.parse(rawCases) as QuestionTestCase[];
+                  if (Array.isArray(parsed)) setTestCases(parsed);
+                } catch {}
+              } else {
+                setTestCases([]);
               }
             };
             const syncStdinFromDoc = () => {
               setStdin(stdinText.toString());
             };
+            const syncNotesFromDoc = () => {
+              setNotes(notesText.toString());
+            };
 
-            roomState.observe(syncLanguageFromDoc);
+            roomState.observe(syncRoomStateFromDoc);
             stdinText.observe(syncStdinFromDoc);
+            notesText.observe(syncNotesFromDoc);
 
             const provider = new YjsSocketProvider(socket, doc, awareness);
             yjsDocRef.current = doc;
@@ -580,8 +585,9 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
                   }
                 });
               }
-              syncLanguageFromDoc();
+              syncRoomStateFromDoc();
               syncStdinFromDoc();
+              syncNotesFromDoc();
             });
 
             try {
@@ -629,6 +635,10 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
         setParticipants((current) =>
           current.filter((participant) => participant.id !== id),
         );
+        if (!isLocalRunningRef.current) {
+          setIsRunning(false);
+          setRunningBy(null);
+        }
       });
 
       socket.on("room:ended", async ({ reason, byName }) => {
@@ -676,6 +686,7 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
         setIsRunning(false);
         setRunningBy(null);
         setExecutionResult(result);
+        setExecutionHistory((prev) => [result, ...prev].slice(0, 15));
       });
 
       socket.on("integrity:update", ({ summary }) => {
@@ -688,6 +699,12 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
           clearStoredRoomAuth(roomId);
           setGateError("Your session expired. Re-enter the room password.");
           setAuthPhase("password_prompt");
+          return;
+        }
+        if (msg.toLowerCase().includes("does not exist") || msg.toLowerCase().includes("purged")) {
+          clearStoredRoomAuth(roomId);
+          setEndedMessage(msg);
+          setAuthPhase("unavailable");
           return;
         }
         if (msg.toLowerCase().includes("ended") || msg.toLowerCase().includes("expired")) {
@@ -709,6 +726,10 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
           teardownYjs();
           setParticipants([]);
           setMyId("");
+          if (!isLocalRunningRef.current) {
+            setIsRunning(false);
+            setRunningBy(null);
+          }
           setStatus("Reconnecting…");
         }
       });
@@ -740,16 +761,34 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
     teardownYjs,
   ]);
 
-  // Continuous lock: ensure camera and mic tracks are strictly enabled
+  // Continuous lock: ensure camera and mic tracks remain strictly enabled for interviewees
   useEffect(() => {
-    if (!localStream) return;
+    if (!localStream || isInterviewer) return;
     const interval = setInterval(() => {
       localStream.getTracks().forEach((track) => {
         if (!track.enabled) track.enabled = true;
       });
     }, 1000);
     return () => clearInterval(interval);
-  }, [localStream]);
+  }, [isInterviewer, localStream]);
+
+  const toggleMic = useCallback(() => {
+    if (!isInterviewer || !localStreamRef.current) return;
+    const nextMuted = !micMuted;
+    localStreamRef.current.getAudioTracks().forEach((track) => {
+      track.enabled = !nextMuted;
+    });
+    setMicMuted(nextMuted);
+  }, [isInterviewer, micMuted]);
+
+  const toggleCamera = useCallback(() => {
+    if (!isInterviewer || !localStreamRef.current) return;
+    const nextOff = !camOff;
+    localStreamRef.current.getVideoTracks().forEach((track) => {
+      track.enabled = !nextOff;
+    });
+    setCamOff(nextOff);
+  }, [camOff, isInterviewer]);
 
   const enterFullscreenAndLockKeyboard = useCallback(async () => {
     const docEl = document.documentElement as HTMLElement & {
@@ -1031,93 +1070,170 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
     });
   }, []);
 
-  const handleRunCode = useCallback(async () => {
+  const handleResetCode = useCallback(() => {
     const doc = yjsDocRef.current;
-    if (!doc || isRunning || !roomAuth) return;
+    if (!doc) return;
+    const roomState = doc.getMap<string | boolean>("roomState");
+    const activeLang = (roomState.get("language") as string) || language;
+    const codeText = doc.getText("code");
+    doc.transact(() => {
+      codeText.delete(0, codeText.length);
+      codeText.insert(0, getLanguageConfig(activeLang).starterCode);
+    });
+  }, [language]);
 
-    const sourceCode = doc.getText("code").toString();
-    const currentStdin = doc.getText("stdin").toString();
-    const activeLang =
-      (doc.getMap<string | boolean>("roomState").get("language") as string) ||
-      language;
+  const handleNotesChange = useCallback((nextValue: string) => {
+    const doc = yjsDocRef.current;
+    setNotes(nextValue);
+    if (!doc) return;
+    const notesText = doc.getText("notes");
+    doc.transact(() => {
+      applyTextDiff(notesText, nextValue);
+    });
+  }, []);
 
-    if (!sourceCode.trim()) {
-      setNotice("Write some code before running.");
+  const handleSelectQuestion = useCallback((question: CodingQuestion, replaceCode: boolean) => {
+    const doc = yjsDocRef.current;
+    if (!doc) return;
+    const roomState = doc.getMap<string | boolean>("roomState");
+    const notesText = doc.getText("notes");
+    const codeText = doc.getText("code");
+
+    interviewerTestCasesRef.current = question.testCases;
+    const sharedCases: QuestionTestCase[] = question.testCases.map((tc) =>
+      tc.hidden ? { id: tc.id, label: tc.label, stdin: "", expectedOutput: "", hidden: true } : tc,
+    );
+
+    doc.transact(() => {
+      roomState.set("questionTitle", question.title);
+      roomState.set("testCasesJson", JSON.stringify(sharedCases));
+      applyTextDiff(notesText, question.prompt);
+      if (replaceCode) {
+        roomState.set("language", question.language);
+        const targetCode =
+          question.starterCode.trim().length > 0
+            ? question.starterCode
+            : getLanguageConfig(question.language).starterCode;
+        codeText.delete(0, codeText.length);
+        codeText.insert(0, targetCode);
+      }
+    });
+    setNotice(`Loaded question: ${question.title}`);
+  }, []);
+
+  const executeCodeOrSuite = useCallback(
+    async (suiteCases?: TestCaseInput[]) => {
+      const doc = yjsDocRef.current;
+      if (!doc || isRunning || !roomAuth) return;
+
+      const sourceCode = doc.getText("code").toString();
+      const currentStdin = doc.getText("stdin").toString();
+      const activeLang =
+        (doc.getMap<string | boolean>("roomState").get("language") as string) ||
+        language;
+
+      if (!sourceCode.trim()) {
+        setNotice("Write some code before running.");
+        return;
+      }
+
+      isLocalRunningRef.current = true;
+      setIsRunning(true);
+      setRunningBy(name);
+      socketRef.current?.emit("code:running", { language: activeLang });
+
+      try {
+        const response = await fetch("/api/execute", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${roomAuth.token}`,
+          },
+          body: JSON.stringify({
+            sourceCode,
+            language: activeLang,
+            stdin: currentStdin,
+            ...(suiteCases && suiteCases.length > 0 ? { testCases: suiteCases } : {}),
+          }),
+        });
+
+        const payload = (await response.json().catch(() => ({}))) as ExecutionResult & {
+          error?: string;
+        };
+        const finalResult: ExecutionResult =
+          typeof payload.statusId === "number"
+            ? { ...payload, ranBy: name }
+            : {
+                ok: false,
+                language: activeLang,
+                statusId: 0,
+                statusDescription:
+                  response.status === 429 ? "Rate Limited" : "Request Error",
+                stdout: "",
+                stderr: "",
+                compileOutput: "",
+                message: "",
+                exitCode: null,
+                exitSignal: null,
+                time: null,
+                memory: null,
+                ranAt: new Date().toISOString(),
+                ranBy: name,
+                error: payload.error || `Request failed (${response.status}).`,
+              };
+
+        setExecutionResult(finalResult);
+        setExecutionHistory((prev) => [finalResult, ...prev].slice(0, 15));
+        socketRef.current?.emit("code:result", finalResult);
+      } catch (runError) {
+        const errorResult: ExecutionResult = {
+          ok: false,
+          language: activeLang,
+          statusId: 0,
+          statusDescription: "Network Error",
+          stdout: "",
+          stderr: "",
+          compileOutput: "",
+          message: "",
+          exitCode: null,
+          exitSignal: null,
+          time: null,
+          memory: null,
+          ranAt: new Date().toISOString(),
+          ranBy: name,
+          error:
+            runError instanceof Error
+              ? runError.message
+              : "Failed to reach code execution API.",
+        };
+        setExecutionResult(errorResult);
+        setExecutionHistory((prev) => [errorResult, ...prev].slice(0, 15));
+        socketRef.current?.emit("code:result", errorResult);
+      } finally {
+        isLocalRunningRef.current = false;
+        setIsRunning(false);
+        setRunningBy(null);
+      }
+    },
+    [isRunning, language, name, roomAuth],
+  );
+
+  const handleRunCode = useCallback(() => executeCodeOrSuite(), [executeCodeOrSuite]);
+
+  const handleRunTests = useCallback(() => {
+    const casesToRun = isInterviewer
+      ? (interviewerTestCasesRef.current ?? testCases)
+      : testCases.filter((tc) => !tc.hidden);
+    if (casesToRun.length === 0) {
+      setNotice(
+        isInterviewer
+          ? "No test cases loaded."
+          : "Only visible test cases can be run by candidates; ask the interviewer to run hidden cases.",
+      );
       return;
     }
-
-    setIsRunning(true);
-    setRunningBy(name);
-    socketRef.current?.emit("code:running", { language: activeLang });
-
-    try {
-      const response = await fetch("/api/execute", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${roomAuth.token}`,
-        },
-        body: JSON.stringify({
-          sourceCode,
-          language: activeLang,
-          stdin: currentStdin,
-        }),
-      });
-
-      const payload = (await response.json()) as ExecutionResult & { error?: string };
-      const finalResult: ExecutionResult =
-        typeof payload.statusId === "number"
-          ? { ...payload, ranBy: name }
-          : {
-              ok: false,
-              language: activeLang,
-              statusId: 0,
-              statusDescription:
-                response.status === 429 ? "Rate Limited" : "Request Error",
-              stdout: "",
-              stderr: "",
-              compileOutput: "",
-              message: "",
-              exitCode: null,
-              exitSignal: null,
-              time: null,
-              memory: null,
-              ranAt: new Date().toISOString(),
-              ranBy: name,
-              error: payload.error || `Request failed (${response.status}).`,
-            };
-
-      setExecutionResult(finalResult);
-      if (typeof payload.statusId === "number") {
-        socketRef.current?.emit("code:result", finalResult);
-      }
-    } catch (runError) {
-      const errorResult: ExecutionResult = {
-        ok: false,
-        language: activeLang,
-        statusId: 0,
-        statusDescription: "Network Error",
-        stdout: "",
-        stderr: "",
-        compileOutput: "",
-        message: "",
-        exitCode: null,
-        exitSignal: null,
-        time: null,
-        memory: null,
-        ranAt: new Date().toISOString(),
-        ranBy: name,
-        error:
-          runError instanceof Error
-            ? runError.message
-            : "Failed to reach code execution API.",
-      };
-      setExecutionResult(errorResult);
-    } finally {
-      setIsRunning(false);
-      setRunningBy(null);
-    }
-  }, [isRunning, language, name, roomAuth]);
+    return executeCodeOrSuite(casesToRun);
+  }, [executeCodeOrSuite, isInterviewer, testCases]);
 
   async function endSession() {
     if (!roomAuth || endingSession) return;
@@ -1180,6 +1296,23 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
       setSessionIdCopied(false);
       setNotice((current) =>
         current === `Session ID copied: ${roomId}` ? "" : current,
+      );
+    }, 2500);
+  }
+
+  async function copyInviteLink() {
+    const link = `${window.location.origin}/room/${encodeURIComponent(roomId)}`;
+    const ok = await copyRoomText(link);
+    if (!ok) {
+      setError(`Could not access clipboard. Invite link: ${link}`);
+      return;
+    }
+    setInviteCopied(true);
+    setNotice("Invite link copied to clipboard.");
+    setTimeout(() => {
+      setInviteCopied(false);
+      setNotice((current) =>
+        current === "Invite link copied to clipboard." ? "" : current,
       );
     }, 2500);
   }
@@ -1481,10 +1614,8 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
   }
 
   if (authPhase === "authorized" && !isFullscreenActive) {
-    const thresholdMet =
-      currentVolume > MIC_VOLUME_THRESHOLD || peakVolume > MIC_VOLUME_THRESHOLD;
-
     return (
+<<<<<<< HEAD
       <main className="room-gate relative flex min-h-screen items-center justify-center bg-canvas px-4 pb-10 text-copy">
         <header className="account-header">
           <Brand />
@@ -1665,6 +1796,25 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
           </button>
         </section>
       </main>
+=======
+      <PreSessionGate
+        roomId={roomId}
+        name={name}
+        isInterviewer={isInterviewer}
+        localStream={localStream}
+        currentVolume={currentVolume}
+        peakVolume={peakVolume}
+        micVolumeThreshold={MIC_VOLUME_THRESHOLD}
+        micCheckPassed={micCheckPassed}
+        enablingMedia={enablingMedia}
+        gateError={gateError}
+        sessionIdCopied={sessionIdCopied}
+        inviteCopied={inviteCopied}
+        onCopySessionId={() => void copySessionId()}
+        onCopyInviteLink={() => void copyInviteLink()}
+        onStartSession={() => void startSessionWithMediaAndFullscreen()}
+      />
+>>>>>>> 05799b29c57ea35c37189ffcb00276bc12878157
     );
   }
 
@@ -1723,7 +1873,15 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
             className={`${secondaryBtnClass} px-3 py-1.5 text-xs`}
             onClick={() => void copySessionId()}
           >
-            {sessionIdCopied ? "Copied!" : "Copy Session ID"}
+            {sessionIdCopied ? "Copied!" : "Copy ID"}
+          </button>
+
+          <button
+            type="button"
+            className={`${secondaryBtnClass} px-3 py-1.5 text-xs`}
+            onClick={() => void copyInviteLink()}
+          >
+            {inviteCopied ? "Link Copied!" : "Copy Invite"}
           </button>
 
           <button
@@ -1734,14 +1892,16 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
             Leave
           </button>
 
-          <button
-            type="button"
-            className="inline-flex items-center justify-center rounded-full bg-danger px-3.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-45"
-            disabled={endingSession}
-            onClick={() => void endSession()}
-          >
-            {endingSession ? "Ending…" : "End Session"}
-          </button>
+          {isInterviewer && (
+            <button
+              type="button"
+              className="inline-flex items-center justify-center rounded-full bg-danger px-3.5 py-1.5 text-xs font-semibold text-white transition hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-45"
+              disabled={endingSession}
+              onClick={() => void endSession()}
+            >
+              {endingSession ? "Ending…" : "End Session"}
+            </button>
+          )}
         </div>
       </header>
 
@@ -1772,8 +1932,21 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
         />
       </div>
 
+<<<<<<< HEAD
       <div className="grid grid-cols-1 gap-4 p-3 md:p-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="flex min-w-0 flex-col gap-4">
+=======
+      <div className="grid grid-cols-1 gap-5 p-6 lg:grid-cols-[1fr_320px]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <NotesPanel
+            questionTitle={questionTitle}
+            notes={notes}
+            onNotesChange={handleNotesChange}
+            isInterviewer={isInterviewer}
+            allowClipboard={isInterviewer}
+            onOpenQuestionPicker={isInterviewer ? () => setQuestionPickerOpen(true) : undefined}
+          />
+>>>>>>> 05799b29c57ea35c37189ffcb00276bc12878157
           <CollaborativeEditor
             doc={yjsSession?.doc ?? null}
             awareness={yjsSession?.awareness ?? null}
@@ -1786,11 +1959,16 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
             }}
             onLanguageChange={handleLanguageChange}
             onRunCode={() => void handleRunCode()}
+            onResetCode={handleResetCode}
           />
           <ExecutionPanel
             stdin={stdin}
             onStdinChange={handleStdinChange}
             result={executionResult}
+            executionHistory={executionHistory}
+            onSelectHistory={(entry) => setExecutionResult(entry)}
+            testCases={testCases}
+            onRunTests={() => void handleRunTests()}
             isRunning={isRunning}
             runningBy={runningBy}
             allowClipboard={isInterviewer}
@@ -1824,165 +2002,91 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
           </div>
 
           <footer className="space-y-3 border-t border-edge pt-3">
-            {isInterviewer &&
-              (() => {
-                const latestClipboardEvent = recentEvents.find(
-                  (ev) => ev.eventType === "copy_paste",
-                );
-                const latestClipText =
-                  typeof latestClipboardEvent?.metadata?.text === "string"
-                    ? latestClipboardEvent.metadata.text
-                    : "";
-                const latestClipAction = String(
-                  latestClipboardEvent?.metadata?.action || "clipboard",
-                ).toUpperCase();
-                const latestClipLen =
-                  typeof latestClipboardEvent?.metadata?.textLength === "number"
-                    ? latestClipboardEvent.metadata.textLength
-                    : latestClipText.length;
+            {isInterviewer && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-edge bg-panel p-1">
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab("integrity")}
+                    className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                      sidebarTab === "integrity"
+                        ? "bg-tint text-link"
+                        : "text-secondary hover:text-copy"
+                    }`}
+                  >
+                    Integrity ({roomSummary?.events.length ?? 0})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSidebarTab("scorecard")}
+                    className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                      sidebarTab === "scorecard"
+                        ? "bg-tint text-link"
+                        : "text-secondary hover:text-copy"
+                    }`}
+                  >
+                    Scorecard
+                  </button>
+                </div>
 
-                return (
+                {sidebarTab === "integrity" ? (
+                  <IntegritySidebar
+                    observedTotals={observedTotals}
+                    roomSummary={roomSummary}
+                    recentEvents={recentEvents}
+                    isIntervieweeOutsideFullscreen={isIntervieweeOutsideFullscreen}
+                    showEventTimeline={showEventTimeline}
+                    onToggleTimeline={() => setShowEventTimeline((v) => !v)}
+                  />
+                ) : (
                   <div className="rounded-xl border border-edge bg-panel p-3.5 shadow-2xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-copy">
-                        Interviewee Event Log
-                      </span>
-                      <button
-                        type="button"
-                        className="rounded-md border border-edge bg-tint px-2 py-1 font-mono text-[11px] font-medium text-secondary transition hover:bg-tint"
-                        onClick={() => setShowEventTimeline((v) => !v)}
-                      >
-                        {showEventTimeline
-                          ? "Hide Log"
-                          : `Log (${roomSummary?.events.length ?? 0})`}
-                      </button>
-                    </div>
-
-                    {isIntervieweeOutsideFullscreen && (
-                      <p className="mt-2 rounded-md border border-alert-edge bg-alert-surface px-2.5 py-1.5 text-[11px] font-medium text-alert">
-                        Interviewee is currently outside fullscreen
-                      </p>
-                    )}
-
-                    <div className="mt-3 grid grid-cols-2 gap-2">
-                      <div className="rounded-lg border border-edge bg-tint p-2">
-                        <span className="block text-[10px] font-medium text-secondary">
-                          Alt+Tab
-                        </span>
-                        <strong className="font-mono text-sm text-copy">
-                          {observedTotals.altTabCount}
-                        </strong>
-                      </div>
-                      <div className="rounded-lg border border-edge bg-tint p-2">
-                        <span className="block text-[10px] font-medium text-secondary">
-                          FS Exits
-                        </span>
-                        <strong className="font-mono text-sm text-copy">
-                          {observedTotals.fullscreenExitCount}
-                        </strong>
-                      </div>
-                      <div className="rounded-lg border border-edge bg-tint p-2">
-                        <span className="block text-[10px] font-medium text-secondary">
-                          Outside FS
-                        </span>
-                        <strong className="font-mono text-sm text-copy">
-                          {observedTotals.fullscreenExitSeconds}s
-                        </strong>
-                      </div>
-                      <div className="rounded-lg border border-edge bg-tint p-2">
-                        <span className="block text-[10px] font-medium text-secondary">
-                          Copy / Paste
-                        </span>
-                        <strong className="font-mono text-sm text-copy">
-                          {observedTotals.copyPasteCount}
-                        </strong>
-                      </div>
-                    </div>
-
-                    {latestClipboardEvent && (
-                      <div className="mt-3 rounded-lg border border-edge bg-tint p-2.5">
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="font-medium text-secondary">
-                            Latest {latestClipAction} ({latestClipLen} chars
-                            {latestClipboardEvent.metadata?.truncated
-                              ? ", truncated"
-                              : ""}
-                            )
-                          </span>
-                          <span className="font-mono text-[10px] text-secondary">
-                            {new Date(
-                              latestClipboardEvent.createdAt,
-                            ).toLocaleTimeString([], {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                              second: "2-digit",
-                            })}
-                          </span>
-                        </div>
-                        <pre className="mt-1.5 max-h-24 overflow-auto rounded border border-edge bg-panel p-2 font-mono text-[11px] text-copy">
-                          {latestClipText || "(empty / no text payload)"}
-                        </pre>
-                      </div>
-                    )}
-
-                    {showEventTimeline && (
-                      <div className="mt-3 max-h-60 space-y-2 overflow-y-auto border-t border-edge pt-2.5">
-                        {recentEvents.length === 0 ? (
-                          <p className="text-[11px] text-secondary">
-                            No interviewee events logged yet.
-                          </p>
-                        ) : (
-                          recentEvents.slice(0, 12).map((ev) => {
-                            const clipText =
-                              ev.eventType === "copy_paste" &&
-                              typeof ev.metadata?.text === "string"
-                                ? ev.metadata.text
-                                : "";
-                            return (
-                              <div
-                                key={ev.id}
-                                className="rounded-lg border border-edge bg-tint p-2"
-                              >
-                                <div className="flex items-start justify-between gap-2 text-[11px]">
-                                  <span className="text-secondary">
-                                    <strong className="font-semibold text-copy">
-                                      {ev.participantName}:
-                                    </strong>{" "}
-                                    {formatEventLabel(ev)}
-                                  </span>
-                                  <span className="shrink-0 font-mono text-[10px] text-secondary">
-                                    {new Date(ev.createdAt).toLocaleTimeString([], {
-                                      hour: "2-digit",
-                                      minute: "2-digit",
-                                      second: "2-digit",
-                                    })}
-                                  </span>
-                                </div>
-                                {clipText && (
-                                  <pre className="mt-1.5 overflow-x-auto rounded border border-edge bg-panel p-1.5 font-mono text-[10px] text-copy">
-                                    {clipText}
-                                  </pre>
-                                )}
-                              </div>
-                            );
-                          })
-                        )}
-                      </div>
-                    )}
+                    <ScorecardPanel roomId={roomId} compact />
                   </div>
-                );
-              })()}
+                )}
+              </div>
+            )}
 
-            <div
-              className="flex items-center gap-2 rounded-xl border border-edge bg-panel px-3 py-2 text-xs font-medium text-secondary"
-              title="Camera and microphone are strictly enforced for interview integrity and cannot be disabled"
-            >
-              <span className="h-2 w-2 shrink-0 rounded-full bg-blue-600" />
-              <span>Camera &amp; Mic Active (Locked)</span>
-            </div>
+            {isInterviewer ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={toggleMic}
+                  disabled={!localStream}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-edge bg-panel px-3 py-2 text-xs font-medium text-copy transition hover:bg-canvas disabled:opacity-45"
+                >
+                  {micMuted ? <MicOff size={14} className="text-alert" /> : <Mic size={14} className="text-link" />}
+                  {micMuted ? "Unmute Mic" : "Mute Mic"}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleCamera}
+                  disabled={!localStream}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-edge bg-panel px-3 py-2 text-xs font-medium text-copy transition hover:bg-canvas disabled:opacity-45"
+                >
+                  {camOff ? <VideoOff size={14} className="text-alert" /> : <Video size={14} className="text-link" />}
+                  {camOff ? "Cam On" : "Cam Off"}
+                </button>
+              </div>
+            ) : (
+              <div
+                className="flex items-center gap-2 rounded-xl border border-edge bg-panel px-3 py-2 text-xs font-medium text-secondary"
+                title="Camera and microphone are strictly enforced for interview integrity and cannot be disabled"
+              >
+                <span className="h-2 w-2 shrink-0 rounded-full bg-blue-600" />
+                <span>Camera &amp; Mic Active (Locked)</span>
+              </div>
+            )}
           </footer>
         </aside>
       </div>
+
+      {isInterviewer && (
+        <QuestionPickerModal
+          open={questionPickerOpen}
+          onClose={() => setQuestionPickerOpen(false)}
+          onSelectQuestion={handleSelectQuestion}
+        />
+      )}
 
       {!isInterviewer && (showFullscreenOverlay || showFocusLossOverlay) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 px-6 backdrop-blur-xs">
@@ -2015,69 +2119,5 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
         </div>
       )}
     </main>
-  );
-}
-
-function PreviewVideo({ stream }: { stream: MediaStream }) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    if (videoRef.current && videoRef.current.srcObject !== stream) {
-      videoRef.current.srcObject = stream;
-    }
-  }, [stream]);
-
-  return (
-    <video
-      ref={videoRef}
-      autoPlay
-      playsInline
-      muted
-      className="h-full w-full -scale-x-100 object-cover"
-    />
-  );
-}
-
-function VideoTile({
-  stream,
-  label,
-  muted = false,
-}: {
-  stream: MediaStream | null;
-  label: string;
-  muted?: boolean;
-}) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    if (videoRef.current && videoRef.current.srcObject !== stream) {
-      videoRef.current.srcObject = stream;
-    }
-  }, [stream]);
-
-  const hasLiveVideo = Boolean(
-    stream
-      ?.getVideoTracks()
-      .some((track) => track.readyState === "live" && track.enabled),
-  );
-
-  return (
-    <article className="relative aspect-video w-full overflow-hidden rounded-xl border border-edge bg-zinc-900">
-      <video
-        ref={videoRef}
-        autoPlay
-        playsInline
-        muted={muted}
-        className={`h-full w-full object-cover ${hasLiveVideo ? "block" : "hidden"}`}
-      />
-      {!hasLiveVideo && (
-        <div className="flex h-full w-full items-center justify-center bg-tint px-4 text-center text-xs font-medium text-secondary">
-          {label}
-        </div>
-      )}
-      <span className="absolute bottom-2.5 left-2.5 rounded-full border border-edge/90 bg-panel/95 px-2.5 py-0.5 text-xs font-semibold text-copy shadow-2xs backdrop-blur-xs">
-        {label}
-      </span>
-    </article>
   );
 }

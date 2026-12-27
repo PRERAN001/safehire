@@ -103,6 +103,39 @@ function getAllowedOrigins() {
     .filter(Boolean);
 }
 
+function validateStartupEnv({ requireNextAuth = false } = {}) {
+  loadEnv();
+  if (process.env.NEXT_PHASE === "phase-production-build") return;
+
+  const isProd = process.env.NODE_ENV === "production";
+  const mongoUri = process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/interview_room";
+  if (!/^mongodb(\+srv)?:\/\//.test(mongoUri)) {
+    throw new Error("MONGODB_URI must start with mongodb:// or mongodb+srv://.");
+  }
+
+  if (process.env.JUDGE0_URL) {
+    try {
+      new URL(process.env.JUDGE0_URL);
+    } catch {
+      throw new Error("JUDGE0_URL must be a valid URL.");
+    }
+  } else if (isProd) {
+    console.warn("[env] JUDGE0_URL is not set; defaulting to http://localhost:2358.");
+  }
+
+  getJwtSecret();
+
+  if (requireNextAuth || isProd) {
+    const nextAuthSecret = process.env.NEXTAUTH_SECRET?.trim();
+    if (!nextAuthSecret && isProd) {
+      throw new Error("NEXTAUTH_SECRET environment variable is required in production.");
+    }
+    if (!nextAuthSecret) {
+      console.warn("[env] NEXTAUTH_SECRET is not set; browser sign-in CSRF checks may fail.");
+    }
+  }
+}
+
 module.exports = {
   loadEnv,
   getDataDir,
@@ -110,4 +143,5 @@ module.exports = {
   getRoomTtlMs,
   getReportRetentionMs,
   getAllowedOrigins,
+  validateStartupEnv,
 };

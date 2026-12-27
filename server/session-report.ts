@@ -7,7 +7,7 @@ import { getJwtSecret, getReportRetentionMs } from "@/server/env";
 import { createReportFollowUpReader } from "@/server/report-activity";
 import type { SessionReport } from "@/types/session-report";
 
-type ReportRoom = Pick<RoomRow, "id" | "status" | "created_at" | "expires_at" | "ended_at" | "language" | "code_snapshot">;
+type ReportRoom = Pick<RoomRow, "id" | "status" | "created_at" | "expires_at" | "ended_at" | "language" | "code_snapshot" | "pinned_report" | "evaluation">;
 type ReportInterviewer = Pick<RoomTokenPayload, "roomId" | "participantId" | "name">;
 type ReportParticipant = SessionReport["participants"][number];
 
@@ -65,12 +65,13 @@ export async function buildSessionReport(
   interviewer: ReportInterviewer,
 ): Promise<SessionReport> {
   const store = await reportStore();
-  const [members, runGroups] = await Promise.all([
+  const [members, runGroups, recentRuns] = await Promise.all([
     store.members.find({ roomId: room.id }).sort({ name: 1, participantId: 1 }).toArray(),
     store.runs.aggregate<{ _id: string; count: number; names: string[] }>([
       { $match: { roomId: room.id } },
       { $group: { _id: "$statusDescription", count: { $sum: 1 }, names: { $addToSet: "$ranBy" } } },
     ]).toArray(),
+    store.runs.find({ roomId: room.id }).sort({ createdAt: -1 }).limit(30).toArray(),
   ]);
   const roster = members.map(member => ({ id: member.participantId, name: member.name, role: member.role }));
   const participants = new Map<string, ReportParticipant>();
@@ -206,10 +207,23 @@ export async function buildSessionReport(
     endedAt: room.endedAt,
     durationMs: Math.max(0, room.endedAt - room.created_at),
     availableUntil: room.availableUntil,
+    pinned: Boolean(room.pinned_report),
+    evaluation: room.evaluation ?? null,
     participants: reportParticipants,
     language: room.language,
     codeSnapshot: room.code_snapshot,
     integrity,
-    execution: { runCount: statuses.reduce((total, entry) => total + entry.count, 0), statuses },
+    execution: {
+      runCount: statuses.reduce((total, entry) => total + entry.count, 0),
+      statuses,
+      runs: recentRuns.map(run => ({
+        ranBy: run.ranBy,
+        language: run.language,
+        statusDescription: run.statusDescription,
+        timeSec: run.timeSec,
+        memoryKb: run.memoryKb,
+        createdAt: run.createdAt.getTime(),
+      })),
+    },
   };
 }

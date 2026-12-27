@@ -1,10 +1,11 @@
 const { MongoClient } = require("mongodb");
-const { loadEnv, getReportRetentionMs } = require("./env");
+const { loadEnv, getReportRetentionMs, validateStartupEnv } = require("./env");
 
 const REVIEW_FOLLOW_UP_MS = 60_000;
 let connection;
 async function connect() {
   loadEnv();
+  validateStartupEnv();
   const client = new MongoClient(process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/interview_room", { serverSelectionTimeoutMS: 5000 });
   try {
     await client.connect();
@@ -24,6 +25,8 @@ async function connect() {
       db.collection("integrity_events").createIndex({ roomId: 1, createdAt: 1, id: 1 }),
       db.collection("report_activity").createIndex({ roomId: 1, timestamp: 1 }),
       db.collection("rate_limits").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+      db.collection("questions").createIndex({ id: 1 }, { unique: true }),
+      db.collection("questions").createIndex({ interviewer_id: 1, created_at: -1 }),
     ]);
     return db;
   } catch (error) {
@@ -41,7 +44,7 @@ async function createRoom({ interviewerId, id, passwordHash, expiresAt, language
   const db = await getDb();
   const room = { id, interviewer_id: interviewerId, interviewee_id: null, password_hash: passwordHash,
     status: "active", created_at: Date.now(), expires_at: expiresAt, ended_at: null,
-    language, code_snapshot: "", yjs_state: null };
+    language, code_snapshot: "", yjs_state: null, last_execution: null, pinned_report: false, evaluation: null };
   await db.collection("rooms").insertOne(room);
   return room;
 }
@@ -56,17 +59,68 @@ async function getRoomById(id) {
   return room;
 }
 
-function snapshotFields({ codeSnapshot, language, yjsStateBase64 }) {
+function snapshotFields({ codeSnapshot, language, yjsStateBase64, lastExecution }) {
   const fields = {};
   if (codeSnapshot != null) fields.code_snapshot = codeSnapshot;
   if (language != null) fields.language = language;
   if (yjsStateBase64 != null) fields.yjs_state = yjsStateBase64;
+  if (lastExecution !== undefined) fields.last_execution = lastExecution;
   return fields;
 }
 
 async function saveRoomYjsState(id, snapshot) {
   const db = await getDb();
   await db.collection("rooms").updateOne({ id, status: "active" }, { $set: snapshotFields(snapshot) });
+}
+
+async function saveRoomLastExecution(id, lastExecution) {
+  const db = await getDb();
+  await db.collection("rooms").updateOne({ id, status: "active" }, { $set: { last_execution: lastExecution } });
+}
+
+async function getRoomEvaluation(id) {
+  const db = await getDb();
+  const room = await db.collection("rooms").findOne({ id }, { projection: { evaluation: 1 } });
+  return room?.evaluation ?? null;
+}
+
+async function saveRoomEvaluation(id, evaluation) {
+  const db = await getDb();
+  await db.collection("rooms").updateOne({ id }, { $set: { evaluation } });
+  return evaluation;
+}
+
+async function setRoomReportPinned(id, pinned, retentionExpiryMs) {
+  const db = await getDb();
+  const farFuture = new Date(Date.now() + 10 * 365 * 24 * 60 * 60 * 1000);
+  const expiresAt = pinned ? farFuture : new Date(retentionExpiryMs);
+  await Promise.all([
+    db.collection("rooms").updateOne({ id }, { $set: { pinned_report: Boolean(pinned) } }),
+    db.collection("report_participants").updateMany({ roomId: id }, { $set: { expiresAt } }),
+    db.collection("execution_logs").updateMany({ roomId: id }, { $set: { expiresAt } }),
+  ]);
+  return Boolean(pinned);
+}
+
+async function listCustomQuestions(interviewerId) {
+  const db = await getDb();
+  return db.collection("questions")
+    .find({ interviewer_id: interviewerId }, { projection: { _id: 0, interviewer_id: 0 } })
+    .sort({ created_at: -1 })
+    .toArray();
+}
+
+async function createCustomQuestion(interviewerId, question) {
+  const db = await getDb();
+  const doc = { ...question, interviewer_id: interviewerId, created_at: question.createdAt || Date.now() };
+  await db.collection("questions").insertOne(doc);
+  return question;
+}
+
+async function deleteCustomQuestion(id, interviewerId) {
+  const db = await getDb();
+  const res = await db.collection("questions").deleteOne({ id, interviewer_id: interviewerId });
+  return res.deletedCount > 0;
 }
 
 async function endRoom(id, snapshot = {}) {
@@ -279,7 +333,7 @@ async function cleanupExpiredRooms() {
     await rooms.updateMany({ id: { $in: ids }, status: "active" }, [{ $set: { status: "expired", ended_at: "$expires_at" } }]);
     await db.collection("active_participants").deleteMany({ roomId: { $in: ids } });
   }
-  const stale = rooms.find({ archived: { $ne: true }, ended_at: { $type: "number", $lte: now - getReportRetentionMs() } }, { projection: { id: 1, interviewer_id: 1 } });
+  const stale = rooms.find({ archived: { $ne: true }, pinned_report: { $ne: true }, ended_at: { $type: "number", $lte: now - getReportRetentionMs() } }, { projection: { id: 1, interviewer_id: 1 } });
   for await (const room of stale) {
     await Promise.all(["integrity_events", "report_activity", "report_participants", "execution_logs", "active_participants"]
       .map(name => db.collection(name).deleteMany({ roomId: room.id })));
@@ -297,6 +351,13 @@ module.exports = {
   createRoom,
   getRoomById,
   saveRoomYjsState,
+  saveRoomLastExecution,
+  getRoomEvaluation,
+  saveRoomEvaluation,
+  setRoomReportPinned,
+  listCustomQuestions,
+  createCustomQuestion,
+  deleteCustomQuestion,
   endRoom,
   getActiveParticipantCount,
   registerActiveParticipant,

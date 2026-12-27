@@ -1,5 +1,5 @@
 import { currentAccount, authenticatedRoomToken } from "@/server/account-session";
-import { getDb } from "@/server/db";
+import { getDb, setRoomReportPinned } from "@/server/db";
 import { storeParticipant } from "@/server/mongo-report-store";
 import { NextResponse } from "next/server";
 import { extractBearerToken, isAllowedOrigin, verifyRoomToken } from "@/server/auth";
@@ -39,7 +39,9 @@ export async function GET(request: Request, { params }: ReportContext) {
 
   const now = Date.now();
   const room = await getReportRoom(roomId, now);
-  if (!room || room.availableUntil <= now) return reportResponse({ error: "This report is no longer available." }, 404);
+  if (!room || (!room.pinned_report && room.availableUntil <= now)) {
+    return reportResponse({ error: "This report is no longer available." }, 404);
+  }
   if (room.status === "active" || room.endedAt === null) {
     return reportResponse({ error: "The report is available after the session ends." }, 409);
   }
@@ -61,7 +63,9 @@ export async function POST(request: Request, { params }: ReportContext) {
 
   const now = Date.now();
   const room = await getReportRoom(roomId, now);
-  if (!room || room.availableUntil <= now) return reportResponse({ error: "This report is no longer available." }, 404);
+  if (!room || (!room.pinned_report && room.availableUntil <= now)) {
+    return reportResponse({ error: "This report is no longer available." }, 404);
+  }
   if (room.status === "active") {
     try {
       await storeParticipant(auth, room.availableUntil);
@@ -73,4 +77,36 @@ export async function POST(request: Request, { params }: ReportContext) {
 
   const token = signReportToken(auth, room.availableUntil);
   return reportResponse({ ok: true, token });
+}
+
+export async function PATCH(request: Request, { params }: ReportContext) {
+  if (!isAllowedOrigin(request)) return reportResponse({ error: "Origin not allowed." }, 403);
+  const { roomId } = await params;
+  if (!ROOM_ID.test(roomId)) return reportResponse({ error: "Invalid room ID." }, 400);
+
+  const account = await currentAccount();
+  if (!account) return reportResponse({ error: "Sign in to update this report." }, 401);
+  if (account.role !== "interviewer") {
+    return reportResponse({ error: "Only the interviewer can pin this report." }, 403);
+  }
+
+  const db = await getDb();
+  const existing = await db.collection("rooms").findOne(
+    { id: roomId },
+    { projection: { interviewer_id: 1 } },
+  );
+  if (!existing) return reportResponse({ error: "Room not found." }, 404);
+  if (existing.interviewer_id && existing.interviewer_id !== account.id) {
+    return reportResponse({ error: "Only the room host can pin this report." }, 403);
+  }
+
+  const body = (await request.json().catch(() => null)) as { pinned?: unknown } | null;
+  if (!body || typeof body.pinned !== "boolean") {
+    return reportResponse({ error: "Provide pinned: boolean." }, 400);
+  }
+
+  const room = await getReportRoom(roomId, Date.now());
+  if (!room) return reportResponse({ error: "Room not found." }, 404);
+  const pinned = await setRoomReportPinned(roomId, body.pinned, room.availableUntil);
+  return reportResponse({ ok: true, pinned });
 }

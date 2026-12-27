@@ -133,6 +133,27 @@ function buildErrorResult(language: string, message: string): ExecutionResult {
   };
 }
 
+async function submitToJudge0(
+  baseUrl: string,
+  headers: Record<string, string>,
+  basePayload: Record<string, unknown>,
+  hardenedPayload: string,
+  wait: boolean,
+): Promise<{ statusCode: number; text: string }> {
+  const submitUrl = `${baseUrl}/submissions?base64_encoded=true&wait=${wait ? "true" : "false"}`;
+  let response = await requestJudge0Json(submitUrl, "POST", headers, hardenedPayload);
+  // Some Judge0 instances forbid per-submission limit overrides with 422; fallback to base caps
+  if (response.statusCode === 422) {
+    response = await requestJudge0Json(
+      submitUrl,
+      "POST",
+      headers,
+      JSON.stringify(basePayload),
+    );
+  }
+  return response;
+}
+
 export async function executeWithJudge0(params: {
   sourceCode: string;
   language: string;
@@ -141,7 +162,6 @@ export async function executeWithJudge0(params: {
   const config = getLanguageConfig(params.language);
   const baseUrl = getJudge0BaseUrl();
   const headers = buildHeaders();
-  const submitUrl = `${baseUrl}/submissions?base64_encoded=true&wait=true`;
 
   const basePayload = {
     source_code: Buffer.from(params.sourceCode, "utf-8").toString("base64"),
@@ -161,23 +181,32 @@ export async function executeWithJudge0(params: {
 
   let response: { statusCode: number; text: string };
   try {
-    response = await requestJudge0Json(submitUrl, "POST", headers, hardenedPayload);
-    // Some Judge0 instances forbid per-submission limit overrides with 422; fallback to base caps
-    if (response.statusCode === 422) {
-      response = await requestJudge0Json(
-        submitUrl,
-        "POST",
-        headers,
-        JSON.stringify(basePayload),
-      );
+    response = await submitToJudge0(baseUrl, headers, basePayload, hardenedPayload, true);
+    // If synchronous wait=true timed out (client socket or proxy 408/504), fall back to async submission + polling
+    if (response.statusCode === 408 || response.statusCode === 504) {
+      response = await submitToJudge0(baseUrl, headers, basePayload, hardenedPayload, false);
     }
   } catch (err) {
-    return buildErrorResult(
-      config.id,
-      err instanceof Error
-        ? `Could not reach Judge0 (${err.message}).`
-        : "Could not reach Judge0 server.",
-    );
+    const isTimeout = err instanceof Error && err.message.toLowerCase().includes("timed out");
+    if (isTimeout) {
+      try {
+        response = await submitToJudge0(baseUrl, headers, basePayload, hardenedPayload, false);
+      } catch (fallbackErr) {
+        return buildErrorResult(
+          config.id,
+          fallbackErr instanceof Error
+            ? `Could not reach Judge0 (${fallbackErr.message}).`
+            : "Could not reach Judge0 server.",
+        );
+      }
+    } else {
+      return buildErrorResult(
+        config.id,
+        err instanceof Error
+          ? `Could not reach Judge0 (${err.message}).`
+          : "Could not reach Judge0 server.",
+      );
+    }
   }
 
   if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -225,7 +254,11 @@ export async function executeWithJudge0(params: {
         );
       }
 
-      data = JSON.parse(poll.text) as Judge0SubmissionResponse;
+      try {
+        data = JSON.parse(poll.text) as Judge0SubmissionResponse;
+      } catch {
+        return buildErrorResult(config.id, "Judge0 returned invalid JSON while polling.");
+      }
       if (data.status && data.status.id >= 3) {
         break;
       }
