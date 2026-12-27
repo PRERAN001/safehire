@@ -16,13 +16,13 @@ loader.config({ paths: { vs: "/monaco/vs" } });
 
 const CURSOR_COLORS = [
   "#70adff",
-  "#ff9857",
+  "#ff8da1",
   "#9accff",
-  "#ffc7a4",
+  "#ffb5be",
   "#508de5",
-  "#ffae75",
+  "#ff9ca8",
   "#bedaff",
-  "#e98b59",
+  "#f77b95",
 ];
 
 export function getParticipantColor(clientId: number): string {

@@ -64,6 +64,11 @@ export const authOptions: NextAuthOptions = {
 };
 
 export async function currentAccount() {
+  // NextAuth may split a large session cookie into numbered chunks.
+  const hasSession = (await cookies()).getAll().some(({ name }) =>
+    /^(?:__Secure-)?next-auth\.session-token(?:\.\d+)?$/.test(name)
+  );
+  if (!hasSession) return null;
   const session = await getServerSession(authOptions);
   return session?.user?.id && isRole(session.user.role) ? session.user : null;
 }

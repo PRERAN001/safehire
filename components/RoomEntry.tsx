@@ -149,12 +149,11 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
 
   const inputClass =
     "w-full rounded-xl border border-edge bg-panel px-3.5 py-2.5 text-sm text-copy placeholder:text-secondary transition focus:border-blue-600 focus:ring-2 focus:ring-blue-600/15 focus-visible:outline-2";
-  const labelClass =
-    "block text-xs font-semibold tracking-wide text-secondary uppercase";
+  const labelClass = "block";
 
   return (
-    <main className="relative flex min-h-screen flex-col justify-between bg-canvas bg-[radial-gradient(var(--dot-color)_1px,transparent_1px)] [background-size:28px_28px] px-6 py-8 text-copy">
-      <header className="mx-auto flex w-full max-w-4xl items-center justify-between rounded-full border border-edge/90 bg-panel/90 px-5 py-2.5 shadow-xs backdrop-blur-md">
+    <main className="min-h-screen">
+      <header className="account-header">
         <Brand />
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => void signOut({ callbackUrl: "/login" })} className="text-xs font-semibold text-link">Sign out</button>
@@ -162,9 +161,9 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
         </div>
       </header>
 
-      <div className="my-auto flex w-full justify-center py-10">
-        <section className="w-full max-w-md rounded-2xl border border-edge bg-panel p-8 shadow-lg">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-edge bg-tint px-3 py-1 font-mono text-[11px] font-semibold tracking-wider text-link uppercase">
+      <div className="dashboard-grid">
+        <section className="entry-form">
+          <div className="account-label">
             {mode === "create" ? (
               <>
                 <Plus size={12} /> Host Session
@@ -176,7 +175,7 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
             )}
           </div>
 
-          <h1 className="mt-3 text-2xl font-bold tracking-tight text-copy">
+          <h1 className="account-title">
             {mode === "create" ? "Create an interview" : "Join a room"}
           </h1>
           <p className="mt-1.5 text-sm leading-relaxed text-secondary">
@@ -257,7 +256,7 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
                 <button
                   type="submit"
                   disabled={busyAction !== null}
-                  className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-action px-6 text-sm font-medium text-on-action shadow-xs transition hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-45"
+                  className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-action px-6 text-sm font-medium text-on-action shadow-xs transition hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {busyAction === "create" ? (
                     "Creating room…"
@@ -315,7 +314,7 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
                 <button
                   type="submit"
                   disabled={busyAction !== null}
-                  className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-action px-6 text-sm font-medium text-on-action shadow-xs transition hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-45"
+                  className="mt-2 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-action px-6 text-sm font-medium text-on-action shadow-xs transition hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   {busyAction === "join" ? (
                     "Joining room…"
@@ -337,22 +336,20 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
               </p>
             )}
           </form>
+        </section>
 
-          <section className="mt-6 border-t border-edge pt-5">
-            <h2 className="font-semibold">Your interviews</h2>
-            {history.length === 0 ? <p className="mt-2 text-sm text-secondary">Your first interview will appear here.</p> :
-              <ul className="mt-2 divide-y divide-edge">{history.map(item => <li key={item.id} className="py-3 text-sm">
-                <p className="break-words font-medium">{item.host} &middot; {item.guest}</p>
-                <p className="text-xs text-secondary">{item.date.slice(0, 10)} &middot; {item.role} &middot; {item.status}</p>
-                {item.reportAvailable && <Link className="text-link" href={"/room/" + item.id + "/report"}>View report</Link>}
-                {item.status === "active" && item.role === (mode === "create" ? "Interviewer" : "Interviewee") &&
-                  <Link className="text-link" href={"/room/" + item.id}>Open room</Link>}
-              </li>)}</ul>}
-          </section>
+        <section className="history-list">
+          <h2 className="font-semibold">Your interviews</h2>
+          {history.length === 0 ? <p className="history-empty">Your first interview will appear here.</p> :
+            <ul className="mt-4">{history.map(item => <li key={item.id} className="py-3 text-sm">
+              <p className="break-words font-medium">{item.host} &middot; {item.guest}</p>
+              <p className="text-xs text-secondary">{item.date.slice(0, 10)} &middot; {item.role} &middot; {item.status}</p>
+              {item.reportAvailable && <Link className="text-link" href={"/room/" + item.id + "/report"}>View report</Link>}
+              {item.status === "active" && item.role === (mode === "create" ? "Interviewer" : "Interviewee") &&
+                <Link className="text-link" href={"/room/" + item.id}>Open room</Link>}
+            </li>)}</ul>}
         </section>
       </div>
-
-      <div className="h-4" aria-hidden="true" />
     </main>
   );
 }

@@ -29,10 +29,18 @@ loadEnv();
 
 
 const MAX_PARTICIPANTS = 2;
-const port = Number(process.env.SIGNALING_PORT || 3001);
+const port = Number(process.env.PORT || process.env.SIGNALING_PORT || 3001);
 const allowedOrigins = getAllowedOrigins();
 
-const httpServer = createServer();
+const httpServer = createServer((request, response) => {
+  if (request.url === "/health" && (request.method === "GET" || request.method === "HEAD")) {
+    response.writeHead(200, { "Content-Type": "text/plain" });
+    response.end("ok");
+    return;
+  }
+  response.writeHead(404);
+  response.end();
+});
 const io = new Server(httpServer, {
   cors: {
     origin: allowedOrigins,
@@ -352,8 +360,8 @@ async function shutdown() {
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
-clearAllActiveParticipants().then(() => httpServer.listen(port, () => {
-  console.log(`Signaling & Yjs server listening on port ${port}`);
+clearAllActiveParticipants().then(() => httpServer.listen(port, "0.0.0.0", () => {
+  console.log(`Signaling & Yjs server listening on 0.0.0.0:${port}`);
 })).catch(error => {
   console.error("Could not initialize MongoDB:", error.message);
   process.exit(1);

@@ -1,5 +1,6 @@
 "use client";
 
+import Brand from "@/components/Brand";
 import { Check, Circle } from "lucide-react";
 import ThemeSwitch from "@/components/ThemeSwitch";
 
@@ -1208,14 +1209,12 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
 
   if (authPhase === "checking") {
     return (
-      <main className="relative flex min-h-screen items-center justify-center bg-canvas px-6 py-12 text-copy">
-        <div className="fixed top-5 right-5 z-20">
+      <main className="room-gate relative flex min-h-screen items-center justify-center bg-canvas px-4 pb-10 text-copy">
+        <header className="account-header">
+          <Brand />
           <ThemeSwitch />
-        </div>
+        </header>
         <section className="w-full max-w-md rounded-2xl border border-edge bg-panel p-8 shadow-sm">
-          <p className="font-mono text-xs font-semibold tracking-widest text-link uppercase">
-            SafeHire
-          </p>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-copy">
             Verifying room…
           </h1>
@@ -1238,18 +1237,16 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
       : [];
 
     return (
-      <main className="relative flex min-h-screen items-center justify-center bg-canvas px-6 py-12 text-copy">
-        <div className="fixed top-5 right-5 z-20">
+      <main className="room-gate relative flex min-h-screen items-center justify-center bg-canvas px-4 pb-10 text-copy">
+        <header className="account-header">
+          <Brand />
           <ThemeSwitch />
-        </div>
+        </header>
         <section
           className={`w-full rounded-2xl border border-edge bg-panel p-8 shadow-sm ${
             summaryToShow ? "max-w-2xl" : "max-w-md"
           }`}
         >
-          <p className="font-mono text-xs font-semibold tracking-widest text-link uppercase">
-            SafeHire
-          </p>
           <h1 className="mt-2 text-2xl font-bold tracking-tight text-copy">
             {authPhase === "ended" ? "Session ended" : "Room unavailable"}
           </h1>
@@ -1403,10 +1400,11 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
 
   if (authPhase === "password_prompt") {
     return (
-      <main className="relative flex min-h-screen items-center justify-center bg-canvas px-6 py-12 text-copy">
-        <div className="fixed top-5 right-5 z-20">
+      <main className="room-gate relative flex min-h-screen items-center justify-center bg-canvas px-4 pb-10 text-copy">
+        <header className="account-header">
+          <Brand />
           <ThemeSwitch />
-        </div>
+        </header>
         <section className="w-full max-w-md rounded-2xl border border-edge bg-panel p-8 shadow-sm">
           <p className="font-mono text-xs font-semibold tracking-widest text-link uppercase">
             PRIVATE ROOM
@@ -1487,10 +1485,11 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
       currentVolume > MIC_VOLUME_THRESHOLD || peakVolume > MIC_VOLUME_THRESHOLD;
 
     return (
-      <main className="relative flex min-h-screen items-center justify-center bg-canvas px-6 py-12 text-copy">
-        <div className="fixed top-5 right-5 z-20">
+      <main className="room-gate relative flex min-h-screen items-center justify-center bg-canvas px-4 pb-10 text-copy">
+        <header className="account-header">
+          <Brand />
           <ThemeSwitch />
-        </div>
+        </header>
         <section className="w-full max-w-xl rounded-2xl border border-edge bg-panel p-8 shadow-sm">
           <p className="font-mono text-xs font-semibold tracking-widest text-link uppercase">
             SESSION SETUP &amp; INTEGRITY
@@ -1542,7 +1541,7 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
                 <div className="relative mt-2.5 h-2.5 w-full overflow-hidden rounded-full border border-edge bg-panel">
                   <div
                     className={`h-full transition-all duration-75 ${
-                      thresholdMet ? "bg-blue-600" : "bg-amber-500"
+                      thresholdMet ? "bg-blue-600" : "bg-slate-400"
                     }`}
                     style={{ width: `${Math.min(100, currentVolume)}%` }}
                   />
@@ -1670,7 +1669,7 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
   }
 
   return (
-    <main className="min-h-screen bg-canvas text-copy">
+    <main className="studio min-h-screen bg-canvas text-copy">
       <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-4 border-b border-edge bg-panel/95 px-6 py-3.5 backdrop-blur-xs">
         <div>
           <p className="font-mono text-[11px] font-semibold tracking-widest text-link uppercase">
@@ -1696,7 +1695,7 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
           >
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                status === "Connected" ? "bg-blue-600" : "bg-amber-500"
+                status === "Connected" ? "bg-blue-600" : "bg-slate-400"
               }`}
             />
             {status}
@@ -1763,7 +1762,7 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
         </p>
       )}
 
-      <div className="px-6 pt-4">
+      <div className="px-3 pt-4 md:px-5">
         <InterviewRecordingControls
           recording={recording}
           isInterviewer={isInterviewer}
@@ -1773,8 +1772,8 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-5 p-6 lg:grid-cols-[1fr_320px]">
-        <div className="flex min-w-0 flex-col gap-5">
+      <div className="grid grid-cols-1 gap-4 p-3 md:p-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="flex min-w-0 flex-col gap-4">
           <CollaborativeEditor
             doc={yjsSession?.doc ?? null}
             awareness={yjsSession?.awareness ?? null}
@@ -1801,9 +1800,10 @@ export default function RoomPage({ accountId, accountRole, accountName }: { acco
 
         <aside
           aria-label="Video call and controls"
-          className="flex flex-col justify-between gap-4 rounded-2xl border border-edge bg-tint p-4"
+          className="flex min-w-0 flex-col gap-4 rounded-xl border border-edge bg-panel p-4"
         >
           <div className="space-y-3">
+            <h2 className="participants-title">Participants</h2>
             <VideoTile stream={localStream} label={`${name} (you)`} muted />
             {participants
               .filter((participant) => participant.id !== myId)

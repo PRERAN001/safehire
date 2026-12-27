@@ -3,6 +3,8 @@
 @source "../components";
 
 @theme inline {
+  --font-mono: var(--mono);
+  --font-sans: var(--sans);
   --color-canvas: var(--paper);
   --color-panel: var(--surface);
   --color-tint: var(--subtle);
@@ -115,18 +117,17 @@ button:disabled {
   gap: 8px;
 }
 
-input {
+input:where(:not([type="radio"], [type="range"])) {
   width: 100%;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  outline: none;
   background: var(--paper);
   color: var(--ink);
 }
 
-input:focus {
-  border-color: var(--line);
+input:focus-visible {
+  outline: 2px solid var(--accent);
 }
 
 .primary-button,

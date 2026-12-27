@@ -16,7 +16,7 @@ const nextConfig = (phase: string): NextConfig => ({
           {
             key: "Permissions-Policy",
             value:
-              "camera=(self), microphone=(self), display-capture=(), fullscreen=(self), keyboard-lock=(self)",
+              "camera=(self), microphone=(self), display-capture=(), fullscreen=(self)",
           },
         ],
       },

@@ -35,13 +35,9 @@ export default function ThemeSwitch() {
       type="button"
       aria-label={dark ? "Use light theme" : "Use dark theme"}
       onClick={toggle}
-      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-edge bg-panel text-secondary shadow-2xs transition hover:border-edge hover:bg-tint hover:text-copy focus-visible:ring-2 focus-visible:ring-blue-600/25 focus-visible:outline-none"
+      className="theme-switch"
     >
-      {dark ? (
-        <Sun size={15} className="text-alert" />
-      ) : (
-        <Moon size={15} className="text-link" />
-      )}
+      {dark ? <Sun size={18} /> : <Moon size={18} />}
     </button>
   );
 }

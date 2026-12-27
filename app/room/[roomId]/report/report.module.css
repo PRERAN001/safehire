@@ -1,7 +1,7 @@
 .report {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 32px 20px 56px;
+  padding: 0 20px 56px;
 }
 
 .back {
@@ -14,13 +14,13 @@
   justify-content: space-between;
   gap: 12px 24px;
   flex-wrap: wrap;
-  margin: 24px 0 20px;
+  margin: 44px 0 32px;
 }
 
 .header h1 {
   margin: 0;
-  font: 400 clamp(2.75rem, 6vw, 4rem)/1.05 var(--display);
-  letter-spacing: -.035em;
+  font: 650 clamp(2.25rem, 5vw, 3.5rem)/1.05 var(--display);
+  letter-spacing: -.06em;
 }
 
 .muted {
@@ -48,6 +48,12 @@
   color: var(--ink);
 }
 
+.actions button:first-child {
+  color: white;
+  background: var(--accent-fill);
+  border-color: transparent;
+}
+
 .actions button:hover,
 .timelineToggle:hover {
   background: var(--accent);
@@ -64,7 +70,8 @@
 
 .panel h2 {
   margin: 0 0 14px;
-  font: 400 1.8rem/1.15 var(--display);
+  font: 650 1.45rem/1.15 var(--display);
+  letter-spacing: -.04em;
 }
 
 .details,
@@ -77,9 +84,8 @@
 
 .details div,
 .metrics div {
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 
@@ -97,12 +103,17 @@
 .metrics dd {
   color: var(--accent);
   font-family: var(--mono);
-  font-size: 1.25rem;
+  font-size: 1.6rem;
   font-weight: 700;
 }
 
 .metrics div {
-  background: var(--subtle);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px;
+  border-top: 2px solid var(--accent);
+  background: var(--paper);
 }
 
 .participant {
@@ -180,6 +191,7 @@
     color-scheme: light;
   }
 
+  .report :global(.report-navigation),
   .back,
   .actions,
   .timelineToggle,
