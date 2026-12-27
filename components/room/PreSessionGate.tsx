@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, Circle } from "lucide-react";
+import Brand from "@/components/Brand";
 import ThemeSwitch from "@/components/ThemeSwitch";
 import { PreviewVideo } from "./VideoTile";
 
@@ -47,10 +48,11 @@ export default function PreSessionGate({
     "inline-flex items-center justify-center rounded-full border border-edge bg-panel px-4 py-2 text-sm font-medium text-copy shadow-2xs transition hover:border-edge hover:bg-tint";
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center bg-canvas px-6 py-12 text-copy">
-      <div className="fixed top-5 right-5 z-20">
+    <main className="room-gate relative flex min-h-screen items-center justify-center bg-canvas px-4 pb-10 text-copy">
+      <header className="account-header">
+        <Brand />
         <ThemeSwitch />
-      </div>
+      </header>
       <section className="w-full max-w-xl rounded-2xl border border-edge bg-panel p-8 shadow-sm">
         <p className="font-mono text-xs font-semibold tracking-widest text-link uppercase">
           SESSION SETUP &amp; INTEGRITY
@@ -108,7 +110,7 @@ export default function PreSessionGate({
               <div className="relative mt-2.5 h-2.5 w-full overflow-hidden rounded-full border border-edge bg-panel">
                 <div
                   className={`h-full transition-all duration-75 ${
-                    thresholdMet ? "bg-blue-600" : "bg-amber-500"
+                    thresholdMet ? "bg-blue-600" : "bg-slate-400"
                   }`}
                   style={{ width: `${Math.min(100, currentVolume)}%` }}
                 />
