@@ -2,12 +2,14 @@
 
 import Brand from "./Brand";
 import ThemeSwitch from "./ThemeSwitch";
+import ProfilePanel from "./ProfilePanel";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { saveStoredRoomAuth } from "@/lib/room-auth-storage";
-import { ArrowRight, Eye, EyeOff, KeyRound, Plus, LogIn } from "lucide-react";
+import { ArrowRight, CalendarDays, Eye, EyeOff, KeyRound, Plus, LogIn } from "lucide-react";
+import type { Profile } from "@/types/profile";
 function getRoomId(value: string) {
   const trimmed = value.trim();
   const match = trimmed.match(/\/room\/([^/?#]+)/);
@@ -27,8 +29,14 @@ interface RoomAuthResponse {
 
 type Interview = { reportAvailable: boolean; id: string; date: string; host: string; guest: string; status: string; role: string };
 
-export default function RoomEntry({ mode, name, history }: { mode: "create" | "join"; name: string; history: Interview[] }) {
+export default function RoomEntry({ mode, profile, email, history }: {
+  mode: "create" | "join";
+  profile: Profile;
+  email: string;
+  history: Interview[];
+}) {
   const router = useRouter();
+  const name = profile.displayName;
   const [createPassword, setCreatePassword] = useState("");
   const [ttlMinutes, setTtlMinutes] = useState(120);
   const [roomCode, setRoomCode] = useState("");
@@ -163,7 +171,8 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
         </div>
       </header>
 
-      <div className="dashboard-grid">
+      <div className="dashboard-shell dashboard-grid">
+        <ProfilePanel profile={profile} email={email} role={mode === "create" ? "Interviewer" : "Interviewee"} />
         <section className="entry-form">
           <div className="account-label">
             {mode === "create" ? (
@@ -177,9 +186,9 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
             )}
           </div>
 
-          <h1 className="account-title">
+          <h2 className="account-title">
             {mode === "create" ? "Create an interview" : "Join a room"}
-          </h1>
+          </h2>
           <p className="mt-1.5 text-sm leading-relaxed text-secondary">
             {mode === "create"
               ? "Choose a password to share with your guest."
@@ -196,36 +205,11 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
             }}
             className="mt-6 space-y-4"
           >
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="name" className={labelClass}>
-                  Your name
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowPasswords((v) => !v)}
-                  className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-secondary transition hover:text-copy"
-                >
-                  {showPasswords ? (
-                    <>
-                      <EyeOff size={12} /> Hide passwords
-                    </>
-                  ) : (
-                    <>
-                      <Eye size={12} /> Show passwords
-                    </>
-                  )}
-                </button>
-              </div>
-              <input
-                id="name"
-                autoComplete="name"
-                maxLength={60}
-                placeholder="e.g. Alex"
-                value={name}
-                readOnly
-                className={inputClass}
-              />
+            <div className="flex justify-end">
+              <button type="button" onClick={() => setShowPasswords(value => !value)}
+                className="inline-flex items-center gap-1 font-mono text-[11px] font-medium text-secondary transition hover:text-copy">
+                {showPasswords ? <><EyeOff size={12} /> Hide password</> : <><Eye size={12} /> Show password</>}
+              </button>
             </div>
 
             {mode === "create" ? (
@@ -331,24 +315,6 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label htmlFor="create-ttl" className={labelClass}>
-                    Session duration
-                  </label>
-                  <select
-                    id="create-ttl"
-                    value={ttlMinutes}
-                    onChange={(event) => setTtlMinutes(Number(event.target.value))}
-                    className={inputClass}
-                  >
-                    <option value={30}>30 minutes</option>
-                    <option value={60}>1 hour</option>
-                    <option value={120}>2 hours (default)</option>
-                    <option value={180}>3 hours</option>
-                    <option value={240}>4 hours</option>
-                  </select>
-                </div>
-
                 <button
                   type="submit"
                   disabled={busyAction !== null}
@@ -377,8 +343,15 @@ export default function RoomEntry({ mode, name, history }: { mode: "create" | "j
         </section>
 
         <section className="history-list">
-          <h2 className="font-semibold">Your interviews</h2>
-          {history.length === 0 ? <p className="history-empty">Your first interview will appear here.</p> :
+          <div className="history-heading">
+            <h2>Your interviews</h2>
+            <span>{history.length} {history.length === 1 ? "interview" : "interviews"}</span>
+          </div>
+          {history.length === 0 ? <div className="history-empty">
+            <CalendarDays size={24} aria-hidden="true" />
+            <strong>No interviews yet</strong>
+            <p>{mode === "create" ? "Interviews you create will appear here." : "Interviews you join will appear here."}</p>
+          </div> :
             <ul className="mt-4">{history.map(item => <li key={item.id} className="py-3 text-sm">
               <p className="break-words font-medium">{item.host} &middot; {item.guest}</p>
               <p className="text-xs text-secondary">{item.date.slice(0, 10)} &middot; {item.role} &middot; {item.status}</p>

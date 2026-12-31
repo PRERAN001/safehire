@@ -11,6 +11,7 @@ import {
 } from "@/server/auth";
 import { createRoom } from "@/server/db";
 import { getRoomTtlMs } from "@/server/env";
+import { accountDisplayName } from "@/server/profile";
 
 export async function POST(request: Request) {
   if (!isAllowedOrigin(request)) {
@@ -51,7 +52,6 @@ export async function POST(request: Request) {
   }
 
   const { password, ttlMinutes } = body as Record<string, unknown>;
-  const participantName = (account.name || account.email || "Participant").slice(0, 60);
 
   if (typeof password !== "string" || password.length < 4 || password.length > 128) {
     return NextResponse.json(
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
   const roomId = crypto.randomUUID();
   const participantId = account.id;
   const expiresAt = Date.now() + ttlMs;
-  const passwordHash = await hashPassword(password);
+  const [passwordHash, participantName] = await Promise.all([hashPassword(password), accountDisplayName(account)]);
 
   await createRoom({
     id: roomId,
