@@ -9,6 +9,7 @@ import {
   verifyPassword,
 } from "@/server/auth";
 import { getDb, getActiveParticipantCount, getRoomById } from "@/server/db";
+import { accountDisplayName } from "@/server/profile";
 
 const ROOM_ID_REGEX = /^[a-zA-Z0-9-]{8,64}$/;
 const MAX_PARTICIPANTS = 2;
@@ -39,7 +40,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const participantName = (account.name || account.email || "Participant").slice(0, 60);
 
   if (typeof password !== "string" || !password) {
     return NextResponse.json(
@@ -141,6 +141,7 @@ export async function POST(request: Request) {
   const owner = room.interviewer_id === account.id;
   if ((account.role === "interviewer") !== owner)
     return NextResponse.json({ error: "Sign in with the appropriate role for this room." }, { status: 403 });
+  const participantName = await accountDisplayName(account);
   if (room.interviewer_id && !owner) {
     const claim = await db.collection("rooms").updateOne({
       id: roomId, status: "active", expires_at: { $gt: Date.now() },
